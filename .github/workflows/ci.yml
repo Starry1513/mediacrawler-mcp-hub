@@ -1,0 +1,34 @@
+name: CI (Windows / macOS / Linux)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+        node: [18, 22]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ matrix.node }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Run Cross-Platform MCP & Media Hub Test Suite
+        run: npm test
+
+      - name: Verify CLI Diagnostics & MCP Config Generation
+        run: |
+          node bin/cli.js check
+          node bin/cli.js mcp-config windows
+          node bin/cli.js mcp-config macos
+          node bin/cli.js mcp-config http
