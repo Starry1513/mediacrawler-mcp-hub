@@ -1,0 +1,39 @@
+{
+  "name": "mediacrawler-mcp-hub",
+  "version": "1.0.0",
+  "description": "Standalone Cross-Platform Media Login Hub & MediaCrawler MCP Server (Windows / macOS / Linux) — zero npm dependencies, shared CDP browser session, risk monitor, circuit breaker, Web Dashboard, Stdio & Streamable HTTP MCP.",
+  "type": "commonjs",
+  "main": "server.js",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "bin": {
+    "mediacrawler-hub": "./bin/cli.js",
+    "mediacrawler-mcp": "./bin/mcp-stdio.js"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "mcp": "node bin/mcp-stdio.js",
+    "cli": "node bin/cli.js",
+    "test": "node --test \"tests/**/*.test.js\"",
+    "check": "node bin/cli.js check"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "mediacrawler",
+    "xiaohongshu",
+    "douyin",
+    "bilibili",
+    "zhihu",
+    "weibo",
+    "kuaishou",
+    "tieba",
+    "crawler",
+    "windows-mcp",
+    "cdp",
+    "media-login-hub"
+  ],
+  "author": "Starry1513",
+  "license": "MIT"
+}

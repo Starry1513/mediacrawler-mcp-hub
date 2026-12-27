@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "mediacrawler-hub": {
+      "command": "node",
+      "args": [
+        "/path/to/mediacrawler-mcp-hub/bin/mcp-stdio.js"
+      ]
+    }
+  }
+}

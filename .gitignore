@@ -1,0 +1,32 @@
+# OS & IDE
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/
+
+# Runtime data, credentials, sessions, cookies, logs (NEVER commit!)
+/data/
+/logs/
+*.log
+.env
+.env.local
+/config.json
+/cookies/
+/browser_data/
+
+# Node
+node_modules/
+
+# Python & MediaCrawler runtime artifacts
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+/mediacrawler/.venv/
+/mediacrawler/browser_data/
+/mediacrawler/data/
+/mediacrawler/data_*/
+/mediacrawler/.env
+/mediacrawler/node_modules/
