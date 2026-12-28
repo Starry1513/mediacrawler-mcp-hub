@@ -90,6 +90,21 @@ pre.code{margin:8px 0 0;padding:11px 12px;border-radius:10px;background:rgba(0,0
 .subtabs{display:inline-flex;gap:4px;margin:6px 0}
 .subtabs button{border:1px solid var(--line);background:transparent;color:var(--mu);border-radius:8px;padding:4px 10px;font-size:12px;cursor:pointer}
 .subtabs button.on{border-color:var(--acc);color:var(--acc);background:rgba(255,217,138,.12)}
+.issue-card{background:rgba(255,138,138,.055);border:1px solid rgba(255,138,138,.34);border-radius:14px;padding:10px 13px;margin-bottom:10px}
+.issue-card.warn-only{background:rgba(255,217,138,.05);border-color:rgba(255,217,138,.32)}
+.issue-card.all-ok{background:rgba(126,232,176,.06);border-color:rgba(126,232,176,.28);padding:8px 13px}
+.issue-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:12.5px;font-weight:500}
+.issue-list{display:flex;flex-direction:column;gap:5px;margin-top:8px}
+.issue-row{display:flex;align-items:center;gap:8px;padding:6px 9px;border-radius:9px;background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.06);border-left:3px solid var(--r);flex-wrap:wrap}
+.issue-row.warn{border-left-color:var(--acc)}
+.issue-ico{width:22px;height:22px;border-radius:6px;flex:none;display:block;object-fit:cover}
+.issue-name{font-weight:500;font-size:12.5px;white-space:nowrap;cursor:pointer}
+.issue-name:hover{color:var(--acc);text-decoration:underline}
+.issue-reason{flex:1;min-width:120px;font-size:11.5px;color:var(--mu);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.issue-acts{display:flex;gap:5px;flex:none}
+.filters button.has-bad{border-color:rgba(255,138,138,.45);color:#ffb4b4}
+.filters button.has-bad.on{border-color:var(--r);color:var(--r);background:rgba(255,138,138,.14)}
+.row.flash{border-color:var(--acc)!important;box-shadow:0 0 0 2px rgba(255,217,138,.28)}
 </style>
 </head>
 <body>
@@ -136,8 +151,11 @@ pre.code{margin:8px 0 0;padding:11px 12px;border-radius:10px;background:rgba(0,0
       <button class="btn" onclick="doAct({op:'browserStop'})">休眠</button>
     </div>
 
+    <div id="issueBox"></div>
+
     <div class="filters">
       <button class="on" data-f="all">全部 (19)</button>
+      <button data-f="issues" id="fiss">失效/异常</button>
       <button data-f="mc">MediaCrawler (7)</button>
       <button data-f="login">需登录</button>
       <button data-f="active">已启用</button>
@@ -484,6 +502,121 @@ function sessLine(p) {
   return parts.length ? `<div class="sess">${parts.join('')}</div>` : '';
 }
 
+function inspectPlatformIssue(p) {
+  if (!p || p.enabled === false || p.status === 'not_added') return null;
+  const s = p.session || {};
+  const sc = s.code;
+  const rk = p.risk && p.risk.latest;
+  const dups = Array.isArray(s.duplicateAuthCookies) ? s.duplicateAuthCookies : [];
+  const rkSrc = rk ? [rk.source, rk.code].filter(Boolean).join(' · ') : '';
+  const rkDetail = rk ? shortText(String(rk.detail || '').replace(/comments=(true|false|yes|no)\s*->\s*/i, '→ '), 48) : '';
+
+  if (sc === 'AUTH_EXPIRED') {
+    return { level: 'bad', rank: 0, tag: '登录失效', reason: rkSrc ? `${rkSrc} · 凭证已被服务端拦截，需重新扫码` : '登录凭证已失效（NEED_LOGIN），需重新扫码', fixOp: 'login', fixLabel: '清旧重登' };
+  }
+  if (sc === 'EXPIRED') {
+    return { level: 'bad', rank: 1, tag: '已过期', reason: `Cookie 已过期${s.expiresText ? ' (' + s.expiresText + ')' : ''}`, fixOp: 'login', fixLabel: '重登' };
+  }
+  if (p.circuit) {
+    return { level: 'bad', rank: 2, tag: '已熔断', reason: p.circuit.message || '平台处于熔断冷却状态', fixOp: 'resetCircuit', fixLabel: '解除熔断' };
+  }
+  if (rk && rk.level === 'bad') {
+    return { level: 'bad', rank: 3, tag: rk.label || '触发风控', reason: [rkSrc, rkDetail].filter(Boolean).join('：') || '触发平台风控或登录拦截', fixOp: p.supportsLogin ? 'login' : 'check', fixLabel: p.supportsLogin ? '清旧重登' : '校验' };
+  }
+  if (p.status === 'broken' || (p.problems && p.problems.length)) {
+    const raw = (p.problems && p.problems.length) ? p.problems.join('；') : (p.hint || '渠道状态异常');
+    return { level: 'bad', rank: 4, tag: '渠道异常', reason: shortText(raw, 56), fixOp: 'check', fixLabel: '校验' };
+  }
+  if (dups.length > 0) {
+    return { level: 'warn', rank: 10, tag: 'Cookie冲突', reason: `存在多条同名凭证 (${dups.join(', ')})，易触发登录墙`, fixOp: 'login', fixLabel: '清旧重登' };
+  }
+  if (sc === 'EXPIRING') {
+    return { level: 'warn', rank: 11, tag: '即将过期', reason: `凭证${s.remainText || '即将到期'}${s.expiresText ? ' (' + s.expiresText + ')' : ''}`, fixOp: 'login', fixLabel: '提前续登' };
+  }
+  if (p.supportsLogin && !p.loggedIn) {
+    if (sc === 'GUEST') {
+      return { level: 'warn', rank: 12, tag: '未登录(访客)', reason: `仅检测到 ${s.cookieCount || 0} 条访客 Cookie，缺少登录凭证`, fixOp: 'login', fixLabel: '扫码登录' };
+    }
+    return { level: 'warn', rank: 13, tag: '待登录', reason: '尚未登录，缺少有效登录凭证', fixOp: 'login', fixLabel: '扫码登录' };
+  }
+  if (rk && rk.level === 'warn') {
+    return { level: 'warn', rank: 14, tag: rk.label || '运行预警', reason: [rkSrc, rkDetail].filter(Boolean).join('：') || '近期抓取或接口返回异常', fixOp: 'check', fixLabel: '校验' };
+  }
+  return null;
+}
+
+let ISSUE_COLLAPSED = false;
+try { ISSUE_COLLAPSED = localStorage.getItem('mchub_issue_collapsed') === '1'; } catch (e) {}
+function toggleIssueBox() {
+  ISSUE_COLLAPSED = !ISSUE_COLLAPSED;
+  try { localStorage.setItem('mchub_issue_collapsed', ISSUE_COLLAPSED ? '1' : '0'); } catch (e) {}
+  draw();
+}
+function jumpToPlatform(id) {
+  if (FILT !== 'all' && FILT !== 'issues') {
+    FILT = 'all';
+    document.querySelectorAll('.filters button').forEach(x => x.classList.toggle('on', x.dataset.f === 'all'));
+    draw();
+  }
+  const el = document.getElementById('plat-' + id);
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.classList.add('flash');
+  setTimeout(() => el.classList.remove('flash'), 1600);
+}
+function renderIssueBox(allP) {
+  const box = document.getElementById('issueBox');
+  if (!box) return [];
+  const issues = [];
+  for (const p of allP) {
+    const iss = inspectPlatformIssue(p);
+    if (iss) issues.push({ p, iss });
+  }
+  issues.sort((a, b) => a.iss.rank - b.iss.rank);
+  const badCount = issues.filter(x => x.iss.level === 'bad').length;
+  const warnCount = issues.length - badCount;
+
+  const fissBtn = document.getElementById('fiss');
+  if (fissBtn) {
+    fissBtn.textContent = issues.length > 0 ? `失效/异常 (${issues.length})` : '失效/异常';
+    fissBtn.classList.toggle('has-bad', badCount > 0);
+  }
+
+  if (!issues.length) {
+    const okCnt = allP.filter(p => p.enabled !== false && p.loggedIn === true).length;
+    box.innerHTML = `<div class="issue-card all-ok"><div class="issue-head"><span style="color:var(--g)">✅ 全部已启用 App 状态正常</span><span class="small">当前 ${okCnt} 个平台已登录有效，无失效或异常项</span></div></div>`;
+    return issues;
+  }
+
+  const cardCls = badCount > 0 ? 'issue-card' : 'issue-card warn-only';
+  const dis = BUSY ? 'disabled' : '';
+  const rowsHtml = ISSUE_COLLAPSED ? '' : `<div class="issue-list">${issues.map(({ p, iss }) => {
+    const rowCls = iss.level === 'bad' ? 'issue-row' : 'issue-row warn';
+    const pillCls = iss.level === 'bad' ? 'r' : 'o';
+    const btnCls = iss.fixOp === 'login' ? 'btn pri' : iss.fixOp === 'resetCircuit' ? 'btn ok' : 'btn';
+    const actBtn = `<button class="${btnCls}" style="padding:2px 8px;font-size:11.5px" ${dis} onclick="doAct({op:'${iss.fixOp}',channel:'${p.id}'})">${esc(iss.fixLabel)}</button>`;
+    return `<div class="${rowCls}">
+      <img class="issue-ico" src="${appIconUrl(p)}" alt="${esc(p.name)}" loading="lazy">
+      <span class="issue-name" title="点击定位到下方详情" onclick="jumpToPlatform('${p.id}')">${esc(p.name)}</span>
+      <span class="pill ${pillCls}">${esc(iss.tag)}</span>
+      <span class="issue-reason" title="${esc(iss.reason)}">${esc(iss.reason)}</span>
+      <div class="issue-acts">${actBtn}</div>
+    </div>`;
+  }).join('')}</div>`;
+
+  box.innerHTML = `<div class="${cardCls}">
+    <div class="issue-head">
+      <span>${badCount > 0 ? '🚨 失效 / 异常 App 速览' : '⚠️ 待处理 / 预警 App 速览'}</span>
+      ${badCount > 0 ? `<span class="pill r">已失效 ${badCount}</span>` : ''}
+      ${warnCount > 0 ? `<span class="pill o">需关注 ${warnCount}</span>` : ''}
+      <div class="sp"></div>
+      <button class="btn" style="padding:2px 8px;font-size:11.5px" onclick="toggleIssueBox()">${ISSUE_COLLAPSED ? '展开列表 (' + issues.length + ')' : '收起'}</button>
+    </div>
+    ${rowsHtml}
+  </div>`;
+  return issues;
+}
+
 function draw() {
   if (!D) return;
   const osEl = document.getElementById('osbadge');
@@ -509,7 +642,8 @@ function draw() {
   const bsrc = document.getElementById('bsrc');
   bsrc.textContent = br.executable ? ('浏览器内核：' + br.executable) : '未检测到本地 Chrome/Edge，请安装后刷新或设置 CHROME_PATH';
 
-  const list = sortPlatforms(allP.filter(p => FILT === 'all' ? true : FILT === 'login' ? p.supportsLogin : FILT === 'mc' ? (p.engine === 'mediacrawler' || p.engine === 'both') : FILT === 'disabled' ? p.enabled === false : (p.enabled !== false && p.status !== 'not_added')));
+  renderIssueBox(allP);
+  const list = sortPlatforms(allP.filter(p => FILT === 'all' ? true : FILT === 'issues' ? !!inspectPlatformIssue(p) : FILT === 'login' ? p.supportsLogin : FILT === 'mc' ? (p.engine === 'mediacrawler' || p.engine === 'both') : FILT === 'disabled' ? p.enabled === false : (p.enabled !== false && p.status !== 'not_added')));
   document.getElementById('fcount').textContent = `共 ${list.length} 项`;
 
   document.getElementById('plist').innerHTML = list.map(p => {
@@ -530,7 +664,7 @@ function draw() {
          ${p.circuit ? `<button class="btn ok" ${dis} onclick="doAct({op:'resetCircuit',channel:'${p.id}'})">解除熔断</button>` : ''}
          ${p.supportsLogin ? `<button class="btn bad" ${dis} onclick="doAct({op:'logout',channel:'${p.id}'})">退出</button>` : ''}`;
     const sw = `<label class="sw" title="${isOn ? '点击关闭该平台' : '点击开启该平台'}"><input type="checkbox" ${isOn ? 'checked' : ''} ${BUSY ? 'disabled' : ''} onchange="togglePlatform('${p.id}', this.checked)"><span class="sl"></span></label>`;
-    return `<div class="row${isOn ? '' : ' off'}">
+    return `<div id="plat-${p.id}" class="row${isOn ? '' : ' off'}">
       <div class="ico"><img class="app-ico" src="${appIconUrl(p)}" alt="${esc(p.name)}" loading="lazy"></div>
       <div class="info">
         <div class="name">${esc(p.name)} ${badge(p)} ${riskBadge(p)} ${engTag}</div>
