@@ -12,6 +12,7 @@ const fs = require('fs');
 const http = require('http');
 const path = require('path');
 const MediaHub = require('./lib/media-hub');
+const { getResearchEngine } = require('./lib/research-engine');
 const { routeHttp } = require('./lib/mcp-server');
 const { ROOT_DIR, cleanupAllChildren, formatMcpPathForOs } = require('./lib/platform-env');
 
@@ -154,14 +155,16 @@ function createServer(options = {}) {
     // 2. Health endpoint
     if (pathname === '/api/health') {
       const cdpSt = await hub.cdp.status();
+      const corpusStats = hub.corpus ? hub.corpus.getGlobalStats() : null;
       return sendJson(res, 200, {
         ok: true,
         name: 'mediacrawler-mcp-hub',
-        version: '1.0.0',
+        version: '2.0.0',
         os: process.platform,
         node: process.version,
         cdpPort: hub.cdpPort,
         browserRunning: cdpSt.running,
+        corpus: corpusStats,
       });
     }
 
@@ -221,6 +224,51 @@ function createServer(options = {}) {
         if (pathname === '/api/media/report' && req.method === 'POST') {
           const body = await readJsonBody(req);
           return sendJson(res, 200, Object.assign({ ok: true }, await hub.reportEvent(body)));
+        }
+        return sendJson(res, 404, { ok: false, error: 'Not Found: ' + pathname });
+      } catch (e) {
+        return sendJson(res, 400, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+    }
+
+    // 7. V2 Corpus & Research Sessions REST API
+    if (pathname.startsWith('/api/corpus')) {
+      if (!checkApiAuth(req, urlObj)) return sendJson(res, 403, { ok: false, error: 'Forbidden' });
+      if (req.method === 'POST' && !token && req.headers['x-media-hub'] !== '1' && req.headers['x-starry'] !== '1') {
+        return sendJson(res, 403, { ok: false, error: '缺少 X-Media-Hub: 1 防护头' });
+      }
+      try {
+        const eng = getResearchEngine(hub);
+        if (pathname === '/api/corpus/stats' && req.method === 'GET') {
+          return sendJson(res, 200, Object.assign({ ok: true }, eng.corpus.getGlobalStats()));
+        }
+        if (pathname === '/api/corpus/sessions' && req.method === 'GET') {
+          return sendJson(res, 200, { ok: true, sessions: eng.sessions.list(30), stats: eng.corpus.getGlobalStats() });
+        }
+        if (pathname === '/api/corpus/overview' && req.method === 'GET') {
+          const sid = urlObj.searchParams.get('session_id') || '';
+          return sendJson(res, 200, Object.assign({ ok: true }, eng.corpus.getSessionOverview(sid)));
+        }
+        if (pathname === '/api/corpus/query' && req.method === 'GET') {
+          const q = {
+            session_id: urlObj.searchParams.get('session_id') || '',
+            platform: urlObj.searchParams.get('platform') || '',
+            keyword: urlObj.searchParams.get('keyword') || '',
+            min_likes: Number(urlObj.searchParams.get('min_likes') || 0),
+            max_ad_risk: urlObj.searchParams.has('max_ad_risk') && urlObj.searchParams.get('max_ad_risk') !== '' ? Number(urlObj.searchParams.get('max_ad_risk')) : undefined,
+            only_flag: urlObj.searchParams.get('only_flag') || '',
+            sort: urlObj.searchParams.get('sort') || 'quality',
+            limit: Number(urlObj.searchParams.get('limit') || 30),
+            offset: Number(urlObj.searchParams.get('offset') || 0),
+            include_top_comments: Number(urlObj.searchParams.get('include_top_comments') || 2),
+          };
+          return sendJson(res, 200, Object.assign({ ok: true }, eng.corpus.queryCorpus(q)));
+        }
+        if (pathname === '/api/corpus/resume' && req.method === 'POST') {
+          const body = await readJsonBody(req);
+          if (!body.session_id) throw new Error('缺少 session_id');
+          const resData = await eng.router.resumeSession(body.session_id, { execute: body.execute !== false, platformFilter: body.platform || '' });
+          return sendJson(res, 200, resData);
         }
         return sendJson(res, 404, { ok: false, error: 'Not Found: ' + pathname });
       } catch (e) {

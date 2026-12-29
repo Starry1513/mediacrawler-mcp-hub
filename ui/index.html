@@ -118,6 +118,7 @@ pre.code{margin:8px 0 0;padding:11px 12px;border-radius:10px;background:rgba(0,0
   <div class="top-bar">
     <div class="tabs">
       <button class="on" data-p="platforms">平台登录</button>
+      <button data-p="corpus">语料库 & 调研</button>
       <button data-p="mcp">MCP 接入 (Win/Mac)</button>
       <button data-p="crawl">抓取测试</button>
       <button data-p="ai">跨 AI 共享</button>
@@ -206,17 +207,19 @@ pre.code{margin:8px 0 0;padding:11px 12px;border-radius:10px;background:rgba(0,0
     </div>
 
     <div class="card">
-      <div style="font-weight:500;margin-bottom:6px">内置 MCP 工具一览 (9 Tools)</div>
+      <div style="font-weight:500;margin-bottom:6px">内置 MCP 工具一览 (17 Tools：V2 融合引擎 8 + V1 底层工具 9)</div>
       <div class="small" style="line-height:1.85">
-        1. <code>media_status</code> — 查询 19 平台登录态、Cookie 有效期、24h 风控灯与熔断状态<br>
-        2. <code>media_crawl</code> — 驱动 MediaCrawler 抓取小红书/抖音/快手/B站/微博/贴吧/知乎（search / detail / creator）<br>
-        3. <code>media_crawl_status</code> — 查询异步抓取任务进度并拉取解析后的帖子与评论 JSON<br>
-        4. <code>media_login_browser</code> — 弹出共享浏览器打开指定平台登录页（登录前自动清理失效/冲突 Cookie）<br>
-        5. <code>media_check_platform</code> — 同步最新 Cookie 并校验平台登录是否有效<br>
-        6. <code>media_platform_toggle</code> — 开启或关闭某平台的 AI 访问权限<br>
-        7. <code>media_browser_control</code> — 启动/查看/同步 Cookie/休眠 9225 共享浏览器<br>
-        8. <code>media_reach_search</code> — 若本机安装了 Agent Reach，快速检索 X/Reddit/V2EX/GitHub/YouTube 等<br>
-        9. <code>media_reset_circuit</code> — 手动解除某平台的风控或登录失效熔断
+        <b>【V2 AI 闭环调研与 SQLite 语料库工具（推荐优先使用）】</b><br>
+        1. <code>research_session</code> — 创建/管理调研会话与三档硬预算（quick/standard/deep）及断点续跑<br>
+        2. <code>research_search</code> — 双引擎自动选路搜索（Agent-Reach + MediaCrawler 共用 9225 锁 + 12h 缓存），自动去重与软广标旗入库<br>
+        3. <code>research_inspect</code> — 单帖正文与评论区深挖，自动计算评论区反转/广子吐槽信号（<code>COMMENT_DISAGREEMENT</code>）<br>
+        4. <code>research_creator</code> — 创作者主页核查，统计近期作品疑似接广比例<br>
+        5. <code>research_media_extract</code> — 按需懒加载多模态（提字幕 / 语音转文字 / 定向下图 / AI 看图文字回写缓存）<br>
+        6. <code>corpus_overview</code> — 极省 Token 返回调研会话全景统计、高频词、软广分布与争议热点<br>
+        7. <code>corpus_query</code> — 按平台/关键词/赞数/软广风险/标旗/排序对 SQLite 语料库精准切片分页<br>
+        8. <code>corpus_cite</code> — 报告交付前强校验引用的 <code>post_id</code> / <code>comment_id</code> 真实性，防幻觉溯源<br>
+        <div style="margin-top:6px"><b>【V1 登录中枢与底层直通工具（100% 向后兼容）】</b></div>
+        9. <code>media_status</code> · 10. <code>media_crawl</code> · 11. <code>media_crawl_status</code> · 12. <code>media_login_browser</code> · 13. <code>media_check_platform</code> · 14. <code>media_platform_toggle</code> · 15. <code>media_browser_control</code> · 16. <code>media_reach_search</code> · 17. <code>media_reset_circuit</code>
       </div>
     </div>
   </div>
@@ -277,6 +280,67 @@ pre.code{margin:8px 0 0;padding:11px 12px;border-radius:10px;background:rgba(0,0
   <!-- Tab 5: Logs -->
   <div id="p_logs" class="pane">
     <div id="loglist"></div>
+  </div>
+
+  <!-- Tab 6: V2 Corpus & Research Sessions -->
+  <div id="p_corpus" class="pane">
+    <div class="card">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <span style="font-weight:500">SQLite 统一语料库与调研会话</span>
+        <span id="corpusStatsPill" class="pill b">加载中…</span>
+        <div class="sp"></div>
+        <button class="btn pri" onclick="loadCorpusPanel()">🔄 刷新语料库</button>
+      </div>
+      <div id="corpusMeta" class="small" style="margin-top:6px">所有经由 Agent-Reach 与 MediaCrawler 抓取的内容均自动归一化、去重并标注软广信号入库，供 AI 按需切片查询与证据溯源。</div>
+    </div>
+
+    <div class="card">
+      <div style="font-weight:500;margin-bottom:8px">调研会话与断点（Sessions & Checkpoints）</div>
+      <div id="sessionList" class="small">暂无调研会话</div>
+    </div>
+
+    <div class="card">
+      <div style="font-weight:500;margin-bottom:8px">语料库切片浏览（自动去重 + 软广信号标旗）</div>
+      <div class="form-grid" style="margin-bottom:8px">
+        <select id="qSess" class="inp" onchange="queryCorpusUi()">
+          <option value="">全部会话</option>
+        </select>
+        <select id="qPlat" class="inp" onchange="queryCorpusUi()">
+          <option value="">全部平台</option>
+          <option value="xiaohongshu">小红书</option>
+          <option value="zhihu">知乎</option>
+          <option value="bilibili">B站</option>
+          <option value="douyin">抖音</option>
+          <option value="weibo">微博</option>
+          <option value="kuaishou">快手</option>
+          <option value="tieba">贴吧</option>
+          <option value="twitter">X / Twitter</option>
+          <option value="reddit">Reddit</option>
+          <option value="youtube">YouTube</option>
+          <option value="v2ex">V2EX</option>
+          <option value="github">GitHub</option>
+        </select>
+        <select id="qFlag" class="inp" onchange="queryCorpusUi()">
+          <option value="">全部信号</option>
+          <option value="COMMENT_DISAGREEMENT">评论区反转/质疑</option>
+          <option value="PROMO_KEYWORDS">含带货/推广词</option>
+          <option value="COPY_PASTE_MATRIX">疑似矩阵通稿</option>
+          <option value="HIGH_LIKE_LOW_COMMENT">高赞低评异常</option>
+          <option value="SPARSE_TEXT_IMAGE_HEAVY">纯图干货候选</option>
+        </select>
+        <select id="qSort" class="inp" onchange="queryCorpusUi()">
+          <option value="quality">按综合质量分</option>
+          <option value="likes">按点赞数</option>
+          <option value="controversy">按评论争议度</option>
+          <option value="ad_risk">按软广风险分</option>
+          <option value="time">按发布时间</option>
+        </select>
+        <input id="qKw" class="txt" placeholder="搜索标题 / 正文 / 作者关键词" onkeydown="if(event.key==='Enter')queryCorpusUi()">
+        <button class="btn pri" onclick="queryCorpusUi()">查询</button>
+      </div>
+      <div id="corpusCount" class="small" style="margin-bottom:6px"></div>
+      <div id="corpusList" class="small">暂无入库语料</div>
+    </div>
   </div>
 </main>
 <script>
@@ -386,6 +450,7 @@ document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
   document.querySelectorAll('.pane').forEach(x => x.classList.toggle('on', x.id === 'p_' + b.dataset.p));
   if (b.dataset.p === 'mcp') loadMcpConfig();
   if (b.dataset.p === 'crawl') loadJobs();
+  if (b.dataset.p === 'corpus') loadCorpusPanel();
 });
 document.querySelectorAll('.filters button').forEach(b => b.onclick = () => {
   FILT = b.dataset.f;
@@ -865,9 +930,131 @@ function linkCustom() {
   doAct({ op: 'skillLink', dir });
 }
 function copyPrompt() {
-  const txt = '本机已接入 mediacrawler-mcp-hub MCP 服务，统一管理小红书、B站、抖音、知乎、微博、快手、贴吧等平台的共享登录态（CDP 9225）。需要调研或抓取内容时，请先调用 media_status 查看已登录平台，再用 media_crawl 批量抓取或 media_login_browser 拉起扫码登录。';
-  navigator.clipboard.writeText(txt).then(() => showBanner('已复制通用 AI 提示词！', false))
+  const txt = '本机已接入 mediacrawler-mcp-hub V2 MCP 服务（融合 Agent-Reach + MediaCrawler + SQLite 统一语料库）。调研时请优先使用 V2 闭环工具：1) research_session(create) 建会话并检查 media_status；2) research_search 跨平台自动选路入库；3) corpus_overview 与 corpus_query 按需切片，识别软广信号；4) research_inspect / research_media_extract 精准二轮深挖评论与纯图/字幕；5) 最终结论前用 corpus_cite 核验每条引用 ID 与原链接。';
+  navigator.clipboard.writeText(txt).then(() => showBanner('已复制 V2 通用 AI 提示词！', false))
     .catch(() => showBanner('复制失败，请手动复制', true));
+}
+
+async function loadCorpusPanel() {
+  try {
+    const r = await req('/api/corpus/sessions');
+    const st = r.stats || {};
+    const pill = document.getElementById('corpusStatsPill');
+    if (pill) pill.textContent = `${st.posts || 0} 帖 · ${st.comments || 0} 评论 · ${st.sessions || 0} 会话 · ${st.driver || 'sqlite'}`;
+    const meta = document.getElementById('corpusMeta');
+    if (meta && st.dbPath) meta.textContent = `语料库位置：${st.dbPath}（已提取多模态 ${st.media_extracted || 0} 条 · 累计运行 ${st.runs || 0} 次）`;
+
+    const sessions = r.sessions || [];
+    const sel = document.getElementById('qSess');
+    if (sel) {
+      const curVal = sel.value;
+      sel.innerHTML = '<option value="">全部会话</option>' + sessions.map(s => `<option value="${esc(s.session_id)}">${esc(s.topic)} (${esc(s.tier)} · ${s.post_count || 0}帖)</option>`).join('');
+      if (curVal) sel.value = curVal;
+    }
+
+    const sl = document.getElementById('sessionList');
+    if (sl) {
+      if (!sessions.length) {
+        sl.textContent = '暂无调研会话（AI 调用 research_session 或 research_search 后自动生成）';
+      } else {
+        sl.innerHTML = sessions.map(s => {
+          const pending = (s.checkpoints || []).filter(c => c.status === 'pending');
+          const tierCls = s.tier === 'deep' ? 'b' : s.tier === 'quick' ? 'g' : 'o';
+          const statusCls = s.status === 'closed' ? 'off' : 'g';
+          const cpBadge = pending.length ? `<span class="pill r">待续跑断点 ${pending.length}</span>` : '<span class="pill g">无失败断点</span>';
+          const resumeBtn = pending.length ? `<button class="btn ok" onclick="resumeSessionUi('${esc(s.session_id)}')">▶ 断点续跑</button>` : '';
+          return `<div class="row">
+            <div class="info">
+              <div class="name">${esc(s.topic)} <span class="pill ${tierCls}">${esc(s.tier)}</span> <span class="pill ${statusCls}">${esc(s.status)}</span> ${cpBadge}</div>
+              <div class="desc"><code>${esc(s.session_id)}</code> · 入库 ${s.post_count || 0} 帖 · 运行 ${s.run_count || 0} 次 · 预算已用 ${(s.usage && s.usage.total_posts_fetched) || 0}/${(s.budget && s.budget.max_total_posts) || '-'}</div>
+            </div>
+            <div class="acts">
+              <button class="btn" onclick="selectSessionUi('${esc(s.session_id)}')">筛选语料</button>
+              ${resumeBtn}
+            </div>
+          </div>`;
+        }).join('');
+      }
+    }
+    await queryCorpusUi();
+  } catch (e) {
+    showBanner('加载语料库失败：' + e.message, true);
+  }
+}
+
+function selectSessionUi(sid) {
+  const sel = document.getElementById('qSess');
+  if (sel) sel.value = sid;
+  queryCorpusUi();
+}
+
+async function resumeSessionUi(sid) {
+  try {
+    showBanner('正在按断点续跑失败任务…', false);
+    const r = await req('/api/corpus/resume', { session_id: sid, execute: true });
+    showBanner(`续跑完成：重跑 ${r.replayed_count || 0} 项，恢复 ${r.resolved_count || 0} 项`, !r.ok);
+    await loadCorpusPanel();
+  } catch (e) {
+    showBanner('断点续跑失败：' + e.message, true);
+  }
+}
+
+async function queryCorpusUi() {
+  try {
+    const p = new URLSearchParams();
+    const sid = (document.getElementById('qSess') || {}).value || '';
+    const plat = (document.getElementById('qPlat') || {}).value || '';
+    const flag = (document.getElementById('qFlag') || {}).value || '';
+    const sort = (document.getElementById('qSort') || {}).value || 'quality';
+    const kw = ((document.getElementById('qKw') || {}).value || '').trim();
+    if (sid) p.set('session_id', sid);
+    if (plat) p.set('platform', plat);
+    if (flag) p.set('only_flag', flag);
+    if (sort) p.set('sort', sort);
+    if (kw) p.set('keyword', kw);
+    p.set('limit', '25');
+    const r = await req('/api/corpus/query?' + p.toString());
+    const cntEl = document.getElementById('corpusCount');
+    if (cntEl) cntEl.textContent = `命中 ${r.total || 0} 条，当前展示 ${(r.items || []).length} 条`;
+    const listEl = document.getElementById('corpusList');
+    if (!listEl) return;
+    if (!r.items || !r.items.length) {
+      listEl.textContent = '当前筛选条件下暂无语料记录';
+      return;
+    }
+    listEl.innerHTML = r.items.map(it => {
+      const riskCls = it.ad_risk_score >= 0.5 ? 'r' : it.ad_risk_score >= 0.25 ? 'o' : 'g';
+      const flagPills = (it.ad_flags || []).map(f => `<span class="pill ${f === 'COMMENT_DISAGREEMENT' || f === 'COPY_PASTE_MATRIX' ? 'r' : 'o'}">${esc(f)}</span>`).join('');
+      const comHtml = (it.top_comments && it.top_comments.length)
+        ? `<div class="warns">${it.top_comments.map(c => `<div class="warn-item ${(c.flags || []).includes('NEGATIVE_PUSHBACK') ? 'r' : 'b'}"><span class="wk">评论👍${c.likes || 0}</span><span class="wt">${esc(shortText(c.body, 90))}</span></div>`).join('')}</div>`
+        : '';
+      const link = it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener" style="color:var(--acc);text-decoration:none">原帖 ↗</a>` : '';
+      return `<div class="row">
+        <div class="info">
+          <div class="name">
+            <span class="pill b">${esc(it.platform)}</span>
+            <span class="pill ${riskCls}">广子风险 ${Math.round((it.ad_risk_score || 0) * 100)}%</span>
+            <span class="pill">质量 ${it.quality_score || 0}</span>
+            ${flagPills}
+            <span style="margin-left:2px">${esc(shortText(it.title || it.body, 70))}</span>
+          </div>
+          <div class="desc">${esc(shortText(it.body, 160))}</div>
+          <div class="sess">
+            <code>${esc(it.post_id)}</code>
+            <span>作者: ${esc(it.author || '-')}</span>
+            <span>👍 ${it.metrics ? it.metrics.likes : 0}</span>
+            <span>💬 ${it.metrics ? it.metrics.comments : 0}（库内 ${it.stored_comments || 0}）</span>
+            <span>引擎: ${esc(it.source_engine || '-')}</span>
+            ${link}
+          </div>
+          ${comHtml}
+        </div>
+      </div>`;
+    }).join('');
+  } catch (e) {
+    const listEl = document.getElementById('corpusList');
+    if (listEl) listEl.textContent = '查询失败：' + e.message;
+  }
 }
 
 load(false);

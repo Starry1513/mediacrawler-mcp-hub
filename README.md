@@ -1,8 +1,8 @@
-# MediaCrawler MCP Hub
+# MediaCrawler MCP Hub V2
 
-> **跨平台（Windows / macOS / Linux）媒体登录中枢 + MediaCrawler 一体化 MCP 服务**
+> **跨平台（Windows / macOS / Linux）媒体登录中枢 + Agent-Reach / MediaCrawler AI 融合调研底座**
 >
-> 从 **群星（Constellation）** 独立提炼的媒体共享登录中心，内置完整适配好的 **MediaCrawler**（小红书 / 抖音 / 快手 / B站 / 微博 / 贴吧 / 知乎），**零 npm 第三方依赖**，同时提供 **Web 可视化登录面板**、**Stdio MCP（完美支持 Windows / macOS / Linux）** 与 **Streamable HTTP MCP**。
+> 从 **群星（Constellation）** 独立提炼并升级至 V2：将 **MediaCrawler**（小红书 / 抖音 / 快手 / B站 / 微博 / 贴吧 / 知乎）与 **Agent-Reach**（X / Reddit / YouTube / GitHub / V2EX / BOSS / 雪球 / 播客等）融合为统一检索底座 + 本地 **SQLite 语料库** + 反水军标旗 + 预算硬护栏与断点续跑，**零 npm 第三方依赖**，同时提供 **Web 可视化面板**、**Stdio MCP**、**Streamable HTTP MCP** 与标准闭环调研 Skill（[skills/deep-research/SKILL.md](./skills/deep-research/SKILL.md)）。
 
 ---
 
@@ -20,10 +20,15 @@
 3. **原生跨平台 MCP（重点强化 Windows 体验）**
    - **Stdio MCP 直连模式 (`bin/mcp-stdio.js`)**：AI 客户端直接拉起 `node bin/mcp-stdio.js`，**无需提前启动后台服务**；Windows 下全程 `windowsHide: true`（无黑窗闪烁）、强制 `PYTHONUTF8=1` 防中文乱码、CRLF/BOM 安全、进程退出自动 `taskkill /T /F` 清理子进程树。
    - **Streamable HTTP MCP (`POST /mcp`)**：启动 `npm start` 后即同时开启 Web 面板和标准 HTTP MCP（支持可选 Bearer Token 鉴权）。
-4. **精美独立 Web 控制台 (`http://127.0.0.1:18787`)**
+4. **V2 爬虫 × AI 深度融合内核（零 npm 依赖）**
+   - **双引擎统一意图路由（`lib/router.js`）**：对外统一为 `research_search` / `research_inspect` / `research_creator` / `research_media_extract`，按平台与 `depth: quick | deep` 自动在 Agent-Reach 与 MediaCrawler 之间选路与安全降级（遇到 `NEED_LOGIN` / `RATE_LIMITED` / `PLATFORM_BLOCKED` 严禁绕路）。
+   - **9225 Single-Flight 热启动锁 + 双车道调度**：彻底解决共享浏览器休眠后双引擎并发抢冷启动超时的问题；非浏览器通道（GitHub / V2EX / YouTube / Web / B站免登搜）独立并行，不被重型爬虫阻塞。
+   - **统一本地 SQLite 语料库（`lib/corpus-db.js`）**：Node ≥ 22.5 原生使用内置 `node:sqlite`，Node 18–22.4 自动降级标准库 Python `sqlite3` 桥接。自动跨引擎去重合并、12h 缓存复用、确定性软广/水军标旗（`PROMO_KEYWORDS` / `HIGH_LIKE_LOW_COMMENT` / `COPY_PASTE_MATRIX` / `COMMENT_DISAGREEMENT` / `SPARSE_TEXT_IMAGE_HEAVY`），AI 通过 `corpus_overview` + `corpus_query` 按需切片，不爆 Token，交付前用 `corpus_cite` 强制核验引用真实性。
+   - **三档硬预算 + 断点续跑 + 按需懒加载多模态**：内置 `quick` / `standard` / `deep` 配额硬限制；单平台掉登录或触风控自动落断点（Checkpoint），支持局部降级交付或扫码后 `resume` 补跑；仅对高赞纯图帖或核心视频/播客按需触发字幕、语音转写或定向下图。
+5. **精美独立 Web 控制台 (`http://127.0.0.1:18787`)**
    - 19 平台状态看板（含矢量图标、Session 剩余有效期、24h 风控灯、一键扫码/校验/退出/开关）。
-   - 内置 **Windows / macOS / HTTP MCP 配置生成器**（自动转义反斜杠，一键复制 JSON）。
-   - 内置 **MediaCrawler 在线抓取测试面板**与实时任务结果预览。
+   - 新增 **「语料库 & 调研」** 面板：实时浏览 SQLite 语料、软广标旗、评论反转热点、调研会话预算与一键断点续跑。
+   - 内置 **Windows / macOS / HTTP MCP 配置生成器** 与 **MediaCrawler 在线抓取测试面板**。
 
 ---
 
@@ -170,12 +175,27 @@ MEDIA_HUB_TOKEN="your-secret" node server.js --port 18787
 
 ---
 
-## MCP 工具列表 (9 Tools)
+## MCP 工具列表 (17 Tools：V2 融合调研 8 + V1 底层兼容 9)
+
+### V2 统一调研与语料库工具（推荐优先使用）
+
+| 工具名 | 说明 |
+|---|---|
+| `research_session` | 创建/管理带 `quick`/`standard`/`deep` 三档硬预算的调研会话，支持查看与执行断点续跑 (`resume`) |
+| `research_search` | 双引擎自动路由搜索（Agent-Reach + MediaCrawler 共用 9225 热启动锁 + 12h 缓存），归一化去重与软广标旗入 SQLite，返回精简概览 |
+| `research_inspect` | 单帖详情与评论深挖，自动计算评论区反转/广子吐槽信号（`COMMENT_DISAGREEMENT`） |
+| `research_creator` | 创作者主页核查，统计近期作品疑似接广比例（`promo_ratio`） |
+| `research_media_extract` | 按需懒加载多模态：提字幕 (`subtitle`)、语音转写 (`transcribe`)、MediaCrawler 定向下图 (`images`) 与 AI 读图文字回写缓存 (`writeback`) |
+| `corpus_overview` | 极省 Token 的语料库全景体检（平台分布、高频词、软广标旗分布、争议热点、纯图候选与运行历史） |
+| `corpus_query` | 按平台、关键词、赞数、软广风险阈值、指定标旗与排序对 SQLite 语料库精准切片分页 |
+| `corpus_cite` | 最终交付前强校验引用 `post_id` / `comment_id` 真实性并返回规范摘录与原链接，防幻觉溯源 |
+
+### V1 登录中枢与底层直通工具（100% 向后兼容）
 
 | 工具名 | 说明 |
 |---|---|
 | `media_status` | 查看 19 个平台的登录状态、Cookie 剩余有效期、重复凭证警告、24h 风控灯、熔断器与共享浏览器状态 |
-| `media_crawl` | 运行 MediaCrawler 抓取 `xhs`/`dy`/`ks`/`bili`/`wb`/`tieba`/`zhihu`（支持 `search`/`detail`/`creator`、`max_notes`、`get_comment`、`sort_type`、`xhs_international`、同步返回或异步 `jobId`） |
+| `media_crawl` | 运行 MediaCrawler 抓取 `xhs`/`dy`/`ks`/`bili`/`wb`/`tieba`/`zhihu`（支持 `search`/`detail`/`creator`、`get_media`、`max_notes`、`get_comment`、`sort_type`、`xhs_international`） |
 | `media_crawl_status` | 查询异步抓取任务进度并直接返回解析后的 `contents`（帖子/视频）与 `comments`（评论）JSON |
 | `media_login_browser` | 打开 9225 共享浏览器并直达指定平台登录页（自动清理失效/冲突旧 Cookie） |
 | `media_check_platform` | 从共享浏览器同步最新 Cookie 并校验平台登录凭证是否有效 |
@@ -183,6 +203,8 @@ MEDIA_HUB_TOKEN="your-secret" node server.js --port 18787
 | `media_browser_control` | 控制 9225 共享浏览器：`status` / `start` / `sync_cookies` / `stop` |
 | `media_reach_search` | 若本机安装了 Agent Reach CLI，快速检索 X/Reddit/V2EX/GitHub/YouTube/BOSS直聘/雪球等 |
 | `media_reset_circuit` | 手动重置指定平台或全部平台的熔断器 |
+
+> 配套闭环调研 SOP 技能见 [skills/deep-research/SKILL.md](./skills/deep-research/SKILL.md)，可复制到任意 AI 客户端的 `skills/` 目录使用。
 
 ---
 

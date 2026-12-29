@@ -29,7 +29,7 @@ test('19 个媒体平台 SVG 图标完整存在', () => {
 
 test('仓库源码不含个人硬编码路径或 Cookie 隐私泄漏', () => {
   const forbidden = [/\/Users\/yujiang/i, /C:\\Users\\yujiang/i];
-  const checkDirs = ['bin', 'lib', 'ui', 'scripts', 'examples', 'tests'];
+  const checkDirs = ['bin', 'lib', 'ui', 'scripts', 'examples', 'tests', 'skills'];
   const checkFiles = ['server.js', 'package.json', 'README.md', 'LICENSE'];
 
   const scanFile = (filePath) => {

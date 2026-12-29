@@ -1,7 +1,7 @@
 {
   "name": "mediacrawler-mcp-hub",
-  "version": "1.0.0",
-  "description": "Standalone Cross-Platform Media Login Hub & MediaCrawler MCP Server (Windows / macOS / Linux) — zero npm dependencies, shared CDP browser session, risk monitor, circuit breaker, Web Dashboard, Stdio & Streamable HTTP MCP.",
+  "version": "2.0.0",
+  "description": "Standalone Cross-Platform Media Login Hub & AI Research Fusion MCP Server V2 (Agent-Reach + MediaCrawler + SQLite Corpus + Anti-Ad Signals + Budget Guardrails, zero npm dependencies).",
   "type": "commonjs",
   "main": "server.js",
   "engines": {
