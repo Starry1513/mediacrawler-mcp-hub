@@ -290,6 +290,7 @@ class ZhiHuClient(AbstractApiClient, ProxyRefreshMixin):
         content: ZhihuContent,
         crawl_interval: float = 1.0,
         callback: Optional[Callable] = None,
+        max_count: int = 10,
     ) -> List[ZhihuComment]:
         """
         Get all root-level comments for a specified post, this method will retrieve all comment information under a post
@@ -306,7 +307,7 @@ class ZhiHuClient(AbstractApiClient, ProxyRefreshMixin):
         offset: str = ""
         prev_offset: str = ""
         limit: int = 10
-        while not is_end:
+        while not is_end and len(result) < max_count:
             prev_offset = offset
             root_comment_res = await self.get_root_comments(content.content_id, content.content_type, offset, limit)
             if not root_comment_res:
