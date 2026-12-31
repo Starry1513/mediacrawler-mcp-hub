@@ -7,7 +7,7 @@ import sys
 
 
 def main():
-    payload = json.loads(sys.stdin.read() or "{}")
+    payload = json.loads(sys.stdin.buffer.read() or b"{}")
     db_path = payload["db_path"]
     ops = payload.get("ops", [])
     conn = sqlite3.connect(db_path, timeout=15.0)
@@ -35,7 +35,8 @@ def main():
                     results.append([dict(r) for r in rows])
     finally:
         conn.close()
-    sys.stdout.write(json.dumps({"ok": True, "results": results}, ensure_ascii=False))
+    # Windows 控制台编码不是 UTF-8，直接读写字节
+    sys.stdout.buffer.write(json.dumps({"ok": True, "results": results}, ensure_ascii=False).encode("utf-8"))
 
 
 if __name__ == "__main__":

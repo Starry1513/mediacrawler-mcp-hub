@@ -24,7 +24,8 @@ jobs:
           node-version: ${{ matrix.node }}
 
       - name: Run Cross-Platform MCP & Media Hub Test Suite
-        run: npm test
+        shell: bash  # Node 18 不认通配符，由 bash 展开
+        run: node --test tests/*.test.js
 
       - name: Verify CLI Diagnostics & MCP Config Generation
         run: |
