@@ -101,6 +101,11 @@ def parse_video_info_from_url(url: str) -> VideoUrlInfo:
         video_id = match.group(1)
         return VideoUrlInfo(video_id=video_id)
 
+    # av number: search results only carry the aid
+    match = re.search(r'(?:^|/video/)(av\d+)', url)
+    if match:
+        return VideoUrlInfo(video_id=match.group(1))
+
     raise ValueError(f"Unable to parse video ID from URL: {url}")
 
 
