@@ -255,7 +255,6 @@ function createServer(options = {}) {
             platform: urlObj.searchParams.get('platform') || '',
             keyword: urlObj.searchParams.get('keyword') || '',
             min_likes: Number(urlObj.searchParams.get('min_likes') || 0),
-            max_ad_risk: urlObj.searchParams.has('max_ad_risk') && urlObj.searchParams.get('max_ad_risk') !== '' ? Number(urlObj.searchParams.get('max_ad_risk')) : undefined,
             only_flag: urlObj.searchParams.get('only_flag') || '',
             sort: urlObj.searchParams.get('sort') || 'quality',
             limit: Number(urlObj.searchParams.get('limit') || 30),

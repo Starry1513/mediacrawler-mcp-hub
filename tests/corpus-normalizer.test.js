@@ -36,10 +36,7 @@ test('normalizer 准确解析中文万/k计数、时间戳并归一化 MediaCraw
   assert.equal(xhsPost.post_id, 'xiaohongshu:note123');
   assert.equal(xhsPost.like_count, 2800);
   assert.equal(xhsPost.comment_count, 3);
-  assert.ok(xhsPost.ad_flags.includes('PROMO_KEYWORDS'));
-  assert.ok(xhsPost.ad_flags.includes('HIGH_LIKE_LOW_COMMENT'));
-  assert.ok(xhsPost.ad_flags.includes('CLAIMED_NO_AD_WITH_PROMO'));
-  assert.ok(xhsPost.ad_risk_score >= 0.7);
+  assert.deepEqual(xhsPost.ad_flags, ['SPARSE_TEXT_IMAGE_HEAVY'], '不靠关键词判广告，交给 AI 读原文');
   assert.equal(xhsPost.media_urls.length, 2);
 
   // Sparse image-heavy post
@@ -75,10 +72,9 @@ test('normalizer 准确解析中文万/k计数、时间戳并归一化 MediaCraw
   });
   assert.equal(zh.post_id, 'zhihu:359425');
   assert.equal(zh.like_count, 150);
-  assert.equal(zh.ad_risk_score, 0);
 });
 
-test('CorpusDB (node:sqlite) 支持跨引擎去重合并、矩阵通稿检测、评论区反转标旗、切片查询与强制证据校验', () => {
+test('CorpusDB (node:sqlite) 支持跨引擎去重合并、相同文案检测、连评论一起搜与强制证据校验', () => {
   const tmp = makeTmpDir('mchub-corpus-');
   const db = new CorpusDB({ dbPath: path.join(tmp, 'corpus.sqlite') });
   try {
@@ -131,10 +127,11 @@ test('CorpusDB (node:sqlite) 支持跨引擎去重合并、矩阵通稿检测、
       comment_count: 1,
     });
     db.upsertPosts([spam1, spam2], { sessionId: sess.session_id, roundTag: 'round1', matchedQuery: '南山美食' });
-    const sp1 = db.getPost('xiaohongshu:spam1');
-    assert.ok(sp1.ad_flags.includes('COPY_PASTE_MATRIX'));
+    const dup = db.queryCorpus({ post_ids: ['xiaohongshu:spam1'] }).items[0];
+    assert.ok(dup.ad_flags.includes('COPY_PASTE_MATRIX'));
+    assert.equal(dup.dup_count, 1);
 
-    // 3. Ingest comments with strong pushback -> auto-triggers COMMENT_DISAGREEMENT on parent post
+    // 3. Comments
     const comments = [
       normalizer.normalizeMediaCrawlerComment('xhs', { comment_id: 'c1', note_id: 'spam1', content: '纯广子吧，去吃过巨难吃，避雷！', like_count: 88 }),
       normalizer.normalizeMediaCrawlerComment('xhs', { comment_id: 'c2', note_id: 'spam1', content: '全是水军刷的，已踩坑劝退', like_count: 65 }),
@@ -142,24 +139,20 @@ test('CorpusDB (node:sqlite) 支持跨引擎去重合并、矩阵通稿检测、
     ];
     const cRes = db.upsertComments(comments);
     assert.equal(cRes.inserted, 3);
-    const sp1After = db.getPost('xiaohongshu:spam1');
-    assert.ok(sp1After.ad_flags.includes('COMMENT_DISAGREEMENT'));
 
     // 4. Overview & slice query
     const ov = db.getSessionOverview(sess.session_id);
     assert.equal(ov.total_posts, 3);
     assert.equal(ov.total_comments, 3);
-    assert.equal(ov.negative_pushback_comments, 2);
-    assert.equal(ov.disagreement_hotspots.length, 1);
 
-    const cleanSlice = db.queryCorpus({ session_id: sess.session_id, max_ad_risk: 0.3, sort: 'quality' });
-    assert.equal(cleanSlice.total, 1);
-    assert.equal(cleanSlice.items[0].post_id, 'xiaohongshu:aaa111');
+    // 关键词连评论一起搜；多个词要全中；评论按赞数排
+    const byComment = db.queryCorpus({ session_id: sess.session_id, keyword: '烤肉 避雷', include_top_comments: 2 });
+    assert.deepEqual(byComment.items.map((x) => x.post_id), ['xiaohongshu:spam1']);
+    assert.match(byComment.items[0].top_comments[0].body, /避雷/);
 
-    const controversial = db.queryCorpus({ session_id: sess.session_id, only_flag: 'COMMENT_DISAGREEMENT', include_top_comments: 2 });
-    assert.equal(controversial.total, 1);
-    assert.equal(controversial.items[0].top_comments.length, 2);
-    assert.ok(controversial.items[0].top_comments[0].flags.includes('NEGATIVE_PUSHBACK'));
+    // 旧版规则留在库里的广告 / 褒贬标记一律不再给出
+    db.driver.run(`UPDATE posts SET ad_flags_json = '["PROMO_KEYWORDS","COMMENT_DISAGREEMENT"]' WHERE post_id = 'xiaohongshu:aaa111'`);
+    assert.deepEqual(db.queryCorpus({ post_ids: ['xiaohongshu:aaa111'] }).items[0].ad_flags, []);
 
     // 5. Cite evidence verification (catches fabricated IDs)
     const citeOk = db.citeEvidence({

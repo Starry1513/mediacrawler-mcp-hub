@@ -207,19 +207,17 @@ pre.code{margin:8px 0 0;padding:11px 12px;border-radius:10px;background:rgba(0,0
     </div>
 
     <div class="card">
-      <div style="font-weight:500;margin-bottom:6px">内置 MCP 工具一览 (17 Tools：V2 融合引擎 8 + V1 底层工具 9)</div>
+      <div style="font-weight:500;margin-bottom:6px">内置 MCP 工具一览（10 个）</div>
       <div class="small" style="line-height:1.85">
-        <b>【V2 AI 闭环调研与 SQLite 语料库工具（推荐优先使用）】</b><br>
-        1. <code>research_session</code> — 创建/管理调研会话与三档硬预算（quick/standard/deep）及断点续跑<br>
-        2. <code>research_search</code> — 双引擎自动选路搜索（Agent-Reach + MediaCrawler 共用 9225 锁 + 12h 缓存），自动去重与软广标旗入库<br>
-        3. <code>research_inspect</code> — 单帖正文与评论区深挖，自动计算评论区反转/广子吐槽信号（<code>COMMENT_DISAGREEMENT</code>）<br>
-        4. <code>research_creator</code> — 创作者主页核查，统计近期作品疑似接广比例<br>
-        5. <code>research_media_extract</code> — 按需懒加载多模态（提字幕 / 语音转文字 / 定向下图 / AI 看图文字回写缓存）<br>
-        6. <code>corpus_overview</code> — 极省 Token 返回调研会话全景统计、高频词、软广分布与争议热点<br>
-        7. <code>corpus_query</code> — 按平台/关键词/赞数/软广风险/标旗/排序对 SQLite 语料库精准切片分页<br>
-        8. <code>corpus_cite</code> — 报告交付前强校验引用的 <code>post_id</code> / <code>comment_id</code> 真实性，防幻觉溯源<br>
-        <div style="margin-top:6px"><b>【V1 登录中枢与底层直通工具（100% 向后兼容）】</b></div>
-        9. <code>media_status</code> · 10. <code>media_crawl</code> · 11. <code>media_crawl_status</code> · 12. <code>media_login_browser</code> · 13. <code>media_check_platform</code> · 14. <code>media_platform_toggle</code> · 15. <code>media_browser_control</code> · 16. <code>media_reach_search</code> · 17. <code>media_reset_circuit</code>
+        <code>research_search</code> — 搜多个平台，帖子连热门评论一起给<br>
+        <code>research_inspect</code> — 读一条帖子 / 链接的全文和更多评论<br>
+        <code>research_creator</code> — 看一个作者最近发了什么<br>
+        <code>research_media_extract</code> — 字幕、语音转文字、下图片<br>
+        <code>corpus_query</code> — 在抓过的内容里搜（含评论）<br>
+        <code>corpus_overview</code> — 库里有什么 · <code>corpus_cite</code> — 核对引用并给链接<br>
+        <code>research_session</code> — 大调研的预算与断点续跑<br>
+        <code>media_status</code> · <code>media_login_browser</code> — 登录状态与扫码<br>
+        平台开关、浏览器控制、熔断重置只在本面板里操作。
       </div>
     </div>
   </div>
@@ -322,20 +320,16 @@ pre.code{margin:8px 0 0;padding:11px 12px;border-radius:10px;background:rgba(0,0
         </select>
         <select id="qFlag" class="inp" onchange="queryCorpusUi()">
           <option value="">全部信号</option>
-          <option value="COMMENT_DISAGREEMENT">评论区反转/质疑</option>
-          <option value="PROMO_KEYWORDS">含带货/推广词</option>
-          <option value="COPY_PASTE_MATRIX">疑似矩阵通稿</option>
-          <option value="HIGH_LIKE_LOW_COMMENT">高赞低评异常</option>
-          <option value="SPARSE_TEXT_IMAGE_HEAVY">纯图干货候选</option>
+          <option value="COPY_PASTE_MATRIX">多个作者文案相同</option>
+          <option value="SPARSE_TEXT_IMAGE_HEAVY">正文短、内容在图里</option>
         </select>
         <select id="qSort" class="inp" onchange="queryCorpusUi()">
           <option value="quality">按综合质量分</option>
           <option value="likes">按点赞数</option>
-          <option value="controversy">按评论争议度</option>
-          <option value="ad_risk">按软广风险分</option>
+          <option value="comments">按评论数</option>
           <option value="time">按发布时间</option>
         </select>
-        <input id="qKw" class="txt" placeholder="搜索标题 / 正文 / 作者关键词" onkeydown="if(event.key==='Enter')queryCorpusUi()">
+        <input id="qKw" class="txt" placeholder="搜标题 / 正文 / 作者 / 评论，空格隔开多个词" onkeydown="if(event.key==='Enter')queryCorpusUi()">
         <button class="btn pri" onclick="queryCorpusUi()">查询</button>
       </div>
       <div id="corpusCount" class="small" style="margin-bottom:6px"></div>
@@ -1023,17 +1017,15 @@ async function queryCorpusUi() {
       return;
     }
     listEl.innerHTML = r.items.map(it => {
-      const riskCls = it.ad_risk_score >= 0.5 ? 'r' : it.ad_risk_score >= 0.25 ? 'o' : 'g';
-      const flagPills = (it.ad_flags || []).map(f => `<span class="pill ${f === 'COMMENT_DISAGREEMENT' || f === 'COPY_PASTE_MATRIX' ? 'r' : 'o'}">${esc(f)}</span>`).join('');
+      const flagPills = (it.ad_flags || []).map(f => `<span class="pill o">${f === 'COPY_PASTE_MATRIX' ? `另有 ${it.dup_count || 0} 条文案相同` : '内容在图里'}</span>`).join('');
       const comHtml = (it.top_comments && it.top_comments.length)
-        ? `<div class="warns">${it.top_comments.map(c => `<div class="warn-item ${(c.flags || []).includes('NEGATIVE_PUSHBACK') ? 'r' : 'b'}"><span class="wk">评论👍${c.likes || 0}</span><span class="wt">${esc(shortText(c.body, 90))}</span></div>`).join('')}</div>`
+        ? `<div class="warns">${it.top_comments.map(c => `<div class="warn-item b"><span class="wk">评论👍${c.likes || 0}</span><span class="wt">${esc(shortText(c.body, 90))}</span></div>`).join('')}</div>`
         : '';
       const link = it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener" style="color:var(--acc);text-decoration:none">原帖 ↗</a>` : '';
       return `<div class="row">
         <div class="info">
           <div class="name">
             <span class="pill b">${esc(it.platform)}</span>
-            <span class="pill ${riskCls}">广子风险 ${Math.round((it.ad_risk_score || 0) * 100)}%</span>
             <span class="pill">质量 ${it.quality_score || 0}</span>
             ${flagPills}
             <span style="margin-left:2px">${esc(shortText(it.title || it.body, 70))}</span>
