@@ -152,7 +152,7 @@ function startStdio() {
   rl.on('close', () => {
     queue.finally(() => {
       shutdown();
-      process.exit(0);
+      process.stdout.write('', () => process.exit(0));   // macOS 上管道是异步的，写完再退，否则长回复被截断
     });
   });
   process.on('SIGINT', () => { shutdown(); process.exit(0); });
