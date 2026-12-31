@@ -13,6 +13,7 @@
    - 会话与 Cookie 统一保存在 `~/.agent-reach/browser/`（Windows 为 `%USERPROFILE%\.agent-reach\browser\`），与 Agent Reach 无缝兼容，无需装 `agent-reach` 也可独立使用。
    - **自动防代理拦截**：本地 CDP 与 MCP 通信绕过 Clash/Surge/v2ray 系统代理并强制注入 `NO_PROXY=localhost,127.0.0.1,::1`。
    - **冲突/失效 Cookie 自动清理（「清旧重登」）**：检测重复同名凭证或 `NEED_LOGIN` 失效状态，重登前自动清理旧站点 Cookie。
+   - **和群星一起用时**：已配对的 Windows / Mac 自动互换最新登录态；小红书、抖音在另一台抓取时本机先不抓，避免互相踢下线。单独运行没有这两项，其余功能不变。
 2. **深度集成 MediaCrawler（7 大平台开箱即用）**
    - 内置 `mediacrawler/`（已预置 CDP 9225 复用、`wait_until="domcontentloaded"` 60s 防卡死、安全低频 4s 间隔、风控事件上报、`rednote.com` / `xiaohongshu.com` 自动识别）。
    - 支持 **小红书 (`xhs`) / 抖音 (`dy`) / 快手 (`ks`) / B站 (`bili`) / 微博 (`wb`) / 百度贴吧 (`tieba`) / 知乎 (`zhihu`)** 的 `search` / `detail` / `creator` 抓取与评论采集。

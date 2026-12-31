@@ -107,6 +107,12 @@ test('CdpBrowserManager 与 Mock CDP 服务器完整联调（status / openUrl / 
           result = { targetId: 'new-target' };
         } else if (msg.method === 'Storage.getCookies' || msg.method === 'Network.getAllCookies') {
           result = { cookies: mockCookies };
+        } else if (msg.method === 'Storage.setCookies' || msg.method === 'Network.setCookies') {
+          for (const c of (msg.params.cookies || [])) {
+            mockCookies = mockCookies.filter((x) => !(x.name === c.name && x.domain === c.domain && (x.path || '/') === (c.path || '/')));
+            mockCookies.push(c);
+          }
+          result = {};
         } else if (msg.method === 'Network.deleteCookies') {
           mockCookies = mockCookies.filter((c) => !(c.name === msg.params.name && c.domain === msg.params.domain));
           result = {};
@@ -145,11 +151,52 @@ test('CdpBrowserManager 与 Mock CDP 服务器完整联调（status / openUrl / 
     assert.equal(afterClear.cookies.length, 1);
     assert.equal(afterClear.cookies[0].name, 'z_c0');
 
+    // Inject synced session.json cookies back into running CDP browser (skips expired cookies)
+    const futureExp = Math.floor(Date.now() / 1000) + 86400;
+    fs.writeFileSync(cdp.sessionFile, JSON.stringify({
+      cookies: [
+        { name: 'web_session', value: 'from_mac_token', domain: '.xiaohongshu.com', path: '/', expires: futureExp, httpOnly: true, secure: true, sameSite: 'Lax' },
+        { name: 'expired_tok', value: 'old', domain: '.xiaohongshu.com', path: '/', expires: 1000, httpOnly: true, secure: true, sameSite: 'Lax' },
+      ],
+      origins: [],
+    }), 'utf8');
+    const injRes = await cdp.importCookiesFromSessionFile({ domains: ['xiaohongshu.com'] });
+    assert.equal(injRes.ok, true);
+    assert.equal(injRes.deferred, false);
+    assert.equal(injRes.injected, 1);
+    assert.ok(mockCookies.some((c) => c.name === 'web_session' && c.value === 'from_mac_token'));
+
+    // Pending lazy injection: mark pending, then flushPendingCookies injects and clears marker
+    cdp.markPendingCookieInject({ reason: 'starlink:Mac' });
+    assert.equal(cdp.hasPendingCookieInject(), true);
+    const flushRes = await cdp.flushPendingCookies();
+    assert.equal(flushRes.ok, true);
+    assert.equal(flushRes.flushed, true);
+    assert.equal(cdp.hasPendingCookieInject(), false);
+
     const stopRes = await cdp.stop();
     assert.equal(stopRes.ok, true);
     assert.equal(browserClosed, true);
   } finally {
     await new Promise((resolve) => srv.close(resolve));
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('CdpBrowserManager 离线时延迟标记待注入，避免后台弹窗', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mchub-cdp-offline-'));
+  try {
+    const cdp = new CdpBrowserManager({ port: 1, sessionHome: tmp });
+    fs.mkdirSync(path.dirname(cdp.sessionFile), { recursive: true });
+    fs.writeFileSync(cdp.sessionFile, JSON.stringify({
+      cookies: [{ name: 'SESSDATA', value: 'bili_mac', domain: '.bilibili.com', path: '/', expires: Math.floor(Date.now() / 1000) + 86400 }],
+      origins: [],
+    }), 'utf8');
+    const res = await cdp.importCookiesFromSessionFile({ reason: 'starlink:MacBook Pro' });
+    assert.equal(res.ok, true);
+    assert.equal(res.deferred, true);
+    assert.equal(cdp.hasPendingCookieInject(), true);
+  } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
