@@ -105,7 +105,7 @@ class ZhihuCrawler(AbstractCrawler):
 
             # Create a client to interact with the zhihu website.
             self.zhihu_client = await self.create_zhihu_client(httpx_proxy_format)
-            if not await self.zhihu_client.pong():
+            if await utils.need_login(self.zhihu_client.pong):
                 login_obj = ZhiHuLogin(
                     login_type=config.LOGIN_TYPE,
                     login_phone="",  # input your phone number
@@ -248,6 +248,7 @@ class ZhihuCrawler(AbstractCrawler):
                     content=content_item,
                     crawl_interval=config.CRAWLER_MAX_SLEEP_SEC,
                     callback=zhihu_store.batch_update_zhihu_note_comments,
+                    max_count=config.CRAWLER_MAX_COMMENTS_COUNT_SINGLENOTES,
                 )
             except (DataFetchError, ForbiddenError) as e:
                 utils.logger.error(
@@ -372,13 +373,14 @@ class ZhihuCrawler(AbstractCrawler):
         Returns:
 
         """
+        semaphore = asyncio.Semaphore(config.MAX_CONCURRENCY_NUM)  # shared, so notes are fetched one after another
         get_note_detail_task_list = []
         for full_note_url in config.ZHIHU_SPECIFIED_ID_LIST:
             # remove query params
             full_note_url = full_note_url.split("?")[0]
             crawler_task = self.get_note_detail(
                 full_note_url=full_note_url,
-                semaphore=asyncio.Semaphore(config.MAX_CONCURRENCY_NUM),
+                semaphore=semaphore,
             )
             get_note_detail_task_list.append(crawler_task)
 

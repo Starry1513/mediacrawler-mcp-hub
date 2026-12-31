@@ -19,7 +19,9 @@
 
 
 import argparse
+import asyncio
 import logging
+import os
 
 from .crawler_util import *
 from .slider_util import *
@@ -43,6 +45,20 @@ def init_loging_config():
 
 
 logger = init_loging_config()
+
+
+async def need_login(pong) -> bool:
+    """未登录返回 True。一次检查失败可能只是网络抖动，隔 3 秒再确认一次；
+    由 Media Hub 调起时没人在旁边扫码，直接报 NEED_LOGIN，不空等两分钟。"""
+    if await pong():
+        return False
+    await asyncio.sleep(3)
+    if await pong():
+        return False
+    if os.environ.get("MEDIA_HUB_RISK_LOG"):
+        raise RuntimeError("NEED_LOGIN: 登录态检查两次都没通过，请在 Media Hub 重新扫码")
+    return True
+
 
 def str2bool(v):
     if isinstance(v, bool):

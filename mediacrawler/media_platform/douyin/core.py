@@ -101,7 +101,7 @@ class DouYinCrawler(AbstractCrawler):
             await self.context_page.goto(self.index_url, wait_until="domcontentloaded", timeout=60000)
 
             self.dy_client = await self.create_douyin_client(httpx_proxy_format)
-            if not await self.dy_client.pong(browser_context=self.browser_context):
+            if await utils.need_login(lambda: self.dy_client.pong(browser_context=self.browser_context)):
                 login_obj = DouYinLogin(
                     login_type=config.LOGIN_TYPE,
                     login_phone="",  # you phone number

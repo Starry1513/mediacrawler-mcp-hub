@@ -101,7 +101,8 @@ function startStdio() {
   rl.on('line', (raw) => {
     const line = String(raw || '').replace(/^\uFEFF/, '').trim();
     if (!line) return;
-    queue = queue.then(async () => {
+    // 各条并行处理：抓取时 ping 和别的工具照样能答；队列只用来在退出前等全部答完
+    queue = Promise.all([queue, (async () => {
       let parsed = null;
       try {
         parsed = JSON.parse(line);
@@ -142,7 +143,7 @@ function startStdio() {
           });
         }
       }
-    });
+    })()]);
   });
 
   const shutdown = () => {
