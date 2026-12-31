@@ -286,6 +286,18 @@ function createServer(options = {}) {
 if (require.main === module) {
   const opts = parseServerArgs(process.argv.slice(2));
   const { server, hub } = createServer(opts);
+  const openBrowser = (url) => {
+    const { spawn } = require('child_process');
+    const [cmd, args] = process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : ['xdg-open', [url]];
+    spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  };
+  server.on('error', (e) => {
+    if (e.code !== 'EADDRINUSE') throw e;
+    const url = `http://127.0.0.1:${opts.port}`;
+    console.log(`\n✦ 已经有一个在运行了（可能是群星带起来的），直接用它：${url}\n`);
+    if (opts.open) openBrowser(url);
+    setTimeout(() => process.exit(0), 800);
+  });
   server.listen(opts.port, opts.host, () => {
     const addr = server.address();
     const listenPort = (addr && typeof addr === 'object') ? addr.port : opts.port;
@@ -296,12 +308,7 @@ if (require.main === module) {
     console.log(`  Stdio MCP    : node "${path.join(ROOT_DIR, 'bin', 'mcp-stdio.js')}"`);
     console.log(`  共享浏览器CDP: http://127.0.0.1:${hub.cdpPort}\n`);
 
-    if (opts.open) {
-      const { spawn } = require('child_process');
-      if (process.platform === 'darwin') spawn('open', [baseUrl], { detached: true, stdio: 'ignore' }).unref();
-      else if (process.platform === 'win32') spawn('cmd', ['/c', 'start', '', baseUrl], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-      else spawn('xdg-open', [baseUrl], { detached: true, stdio: 'ignore' }).unref();
-    }
+    if (opts.open) openBrowser(baseUrl);
   });
 
   const stop = () => {

@@ -169,7 +169,11 @@ class DouYinClient(AbstractApiClient, ProxyRefreshMixin):
             browser_context,
             urls=self.cookie_urls,
         )
-        return cookie_dict.get("LOGIN_STATUS") == "1"
+        return (
+            cookie_dict.get("LOGIN_STATUS") == "1"
+            or bool(cookie_dict.get("sessionid"))
+            or bool(cookie_dict.get("sessionid_ss"))
+        )
 
     async def update_cookies(self, browser_context: BrowserContext, urls: Optional[list[str]] = None):
         cookie_str, cookie_dict = await utils.convert_browser_context_cookies(

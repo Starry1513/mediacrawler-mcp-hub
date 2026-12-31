@@ -145,3 +145,36 @@ test('MediaHub 平台开关持久化与跨平台环境变量注入（Windows UTF
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('crawlGuard：另一台电脑正在抓时本机不抓，其他平台照常', async () => {
+  const { tmp, hub } = makeTempHub();
+  try {
+    hub.crawlGuard = { check: (p) => (p === 'xiaohongshu' ? { message: '小红书 正在 MacBook 上抓取中' } : null) };
+    const res = await hub.handleCrawl({ platform: 'xhs', keywords: '测试' });
+    assert.equal(res.ok, false);
+    assert.equal(res.remoteLocked, true);
+    assert.match(res.error, /MacBook/);
+    await assert.rejects(hub.handleCrawl({ platform: 'bili' }), /keywords/, 'B站没被锁，应走到参数检查');
+  } finally {
+    hub.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('端口上已经有一个在运行时，再启动会提示并正常退出，不报错', async () => {
+  const busy = require('node:http').createServer().listen(0, '127.0.0.1');
+  await new Promise((r) => busy.once('listening', r));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mchub-busy-'));
+  try {
+    const r = await new Promise((resolve) => require('node:child_process').execFile(
+      process.execPath, [path.join(__dirname, '..', 'server.js'), '--port', String(busy.address().port)],
+      { env: { ...process.env, MEDIA_HUB_HOME: tmp }, timeout: 15000 },
+      (err, stdout) => resolve({ err, stdout })
+    ));
+    assert.equal(r.err, null);
+    assert.match(r.stdout, /已经有一个在运行/);
+  } finally {
+    busy.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
